@@ -85,9 +85,10 @@ a{color:var(--acc)}
 </div>
 </main>
 
+<script src="config.js"></script>
 <script>
-/* הדביקו כאן את אותה כתובת Web App (מסתיימת ב-/exec) */
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwBIIR5pjjwrz5_zJukrA87wRF4XOfr5ewFmMUvY40FadVT4EABXZp_mMnrLd6LN5B-lQ/exec";
+/* הכתובת נמצאת בקובץ config.js, מעדכנים אותה שם בלבד */
+const SCRIPT_URL = window.SHOP_SCRIPT_URL || "";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

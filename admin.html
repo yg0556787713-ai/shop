@@ -61,9 +61,13 @@ small{color:var(--mute)}
     <label for="s_hours">שעות פעילות</label><input type="text" id="s_hours">
     <label for="blogo">לוגו</label><input type="file" id="blogo" accept="image/*">
     <img id="logoPrev" class="prev hidden" alt="לוגו">
+    <label for="bbanner">באנר (תמונה רחבה בראש האתר)</label><input type="file" id="bbanner" accept="image/*">
+    <small>מומלץ תמונה רחבה, בערך 1600×600. בלי באנר יוצג העיצוב הרגיל.</small><br>
+    <img id="bannerPrev" class="prev hidden" alt="באנר">
     <div class="row">
       <button class="btn" id="saveBiz">שמור פרטי עסק</button>
       <button class="btn ghost hidden" id="rmLogo">הסר לוגו</button>
+      <button class="btn ghost hidden" id="rmBanner">הסר באנר</button>
     </div>
     <div class="status" id="bizStatus"></div>
   </section>
@@ -75,6 +79,7 @@ small{color:var(--mute)}
       <div><label for="pprice">מחיר (₪)</label><input type="number" id="pprice" min="0" step="0.01" inputmode="decimal"><small>ריק = "מחיר בתיאום"</small></div>
     </div>
     <label for="pdesc">תיאור קצר</label><textarea id="pdesc" rows="2"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="psold" style="width:auto"> אזל מהמלאי (יוצג באתר בלי אפשרות להזמין)</label>
     <label for="pfile">תמונה</label><input type="file" id="pfile" accept="image/*">
     <img id="preview" class="prev hidden" alt="תצוגה מקדימה">
     <div class="row">
@@ -91,14 +96,15 @@ small{color:var(--mute)}
 </div>
 </main>
 
+<script src="config.js"></script>
 <script>
-/* הדביקו כאן את אותה כתובת Web App (מסתיימת ב-/exec) שהדבקתם ב-index.html */
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwBIIR5pjjwrz5_zJukrA87wRF4XOfr5ewFmMUvY40FadVT4EABXZp_mMnrLd6LN5B-lQ/exec";
+/* הכתובת נמצאת בקובץ config.js, מעדכנים אותה שם בלבד */
+const SCRIPT_URL = window.SHOP_SCRIPT_URL || "";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const KEYS = ["businessName","tagline","phone","whatsapp","email","address","hours"];
-let password = "", products = [], settings = {}, editId = "", editImage = "", newLogo = null, logoRemoved = false;
+let password = "", products = [], settings = {}, editId = "", editImage = "", newLogo = null, logoRemoved = false, newBanner = null, bannerRemoved = false;
 
 async function api(payload){
   const r = await fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify({ ...payload, password }) });
@@ -141,12 +147,18 @@ $("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("enter").cli
 function fillBiz(){
   KEYS.forEach(k => $("s_" + k).value = settings[k] || "");
   if (settings.logo) { $("logoPrev").src = settings.logo; $("logoPrev").classList.remove("hidden"); $("rmLogo").classList.remove("hidden"); }
+  if (settings.banner) { $("bannerPrev").src = settings.banner; $("bannerPrev").classList.remove("hidden"); $("rmBanner").classList.remove("hidden"); }
 }
 $("blogo").onchange = () => {
   const f = $("blogo").files[0];
   if (f) { newLogo = f; logoRemoved = false; $("logoPrev").src = URL.createObjectURL(f); $("logoPrev").classList.remove("hidden"); $("rmLogo").classList.remove("hidden"); }
 };
 $("rmLogo").onclick = () => { newLogo = null; logoRemoved = true; $("blogo").value = ""; $("logoPrev").classList.add("hidden"); $("rmLogo").classList.add("hidden"); };
+$("bbanner").onchange = () => {
+  const f = $("bbanner").files[0];
+  if (f) { newBanner = f; bannerRemoved = false; $("bannerPrev").src = URL.createObjectURL(f); $("bannerPrev").classList.remove("hidden"); $("rmBanner").classList.remove("hidden"); }
+};
+$("rmBanner").onclick = () => { newBanner = null; bannerRemoved = true; $("bbanner").value = ""; $("bannerPrev").classList.add("hidden"); $("rmBanner").classList.add("hidden"); };
 
 $("saveBiz").onclick = async () => {
   $("saveBiz").disabled = true; say("bizStatus", "שומר...");
@@ -154,9 +166,11 @@ $("saveBiz").onclick = async () => {
     const s = {}; KEYS.forEach(k => s[k] = $("s_" + k).value.trim());
     if (newLogo) { const u = await api({ action: "upload", mime: "image/png", data: await shrink(newLogo, 400, "image/png") }); if (u.error) throw u; s.logo = u.url; }
     else if (logoRemoved) s.logo = "";
+    if (newBanner) { const u2 = await api({ action: "upload", data: await shrink(newBanner, 1600, "image/jpeg") }); if (u2.error) throw u2; s.banner = u2.url; }
+    else if (bannerRemoved) s.banner = "";
     const r = await api({ action: "saveSettings", settings: s });
     if (r.error) throw r;
-    settings = r.settings; newLogo = null; logoRemoved = false; say("bizStatus", "נשמר. השינוי מופיע באתר.");
+    settings = r.settings; newLogo = null; logoRemoved = false; newBanner = null; bannerRemoved = false; say("bizStatus", "נשמר. השינוי מופיע באתר.");
   } catch (e) { say("bizStatus", errText(e || {}), true); }
   $("saveBiz").disabled = false;
 };
@@ -165,20 +179,28 @@ function render(){
   $("list").innerHTML = products.length ? products.map(p => `
     <div class="item">
       <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : esc(p.name.charAt(0))}</div>
-      <div class="grow"><b>${esc(p.name)}</b><span>${p.price === null ? "מחיר בתיאום" : "₪" + p.price}</span></div>
+      <div class="grow"><b>${esc(p.name)}</b><span>${p.price === null ? "מחיר בתיאום" : "₪" + p.price}${p.soldout ? " · אזל מהמלאי" : ""}</span></div>
+      <button class="btn ghost" data-sold="${esc(p.id)}">${p.soldout ? "החזר למלאי" : "סמן כאזל"}</button>
       <button class="btn ghost" data-edit="${esc(p.id)}">עריכה</button>
       <button class="btn del" data-del="${esc(p.id)}">מחיקה</button>
     </div>`).join("") : "<p>אין מוצרים עדיין. הוסיפו את הראשון למעלה.</p>";
 }
 $("list").addEventListener("click", async e => {
-  const ed = e.target.dataset.edit, dl = e.target.dataset.del;
+  const ed = e.target.dataset.edit, dl = e.target.dataset.del, sd = e.target.dataset.sold;
   if (ed) {
     const p = products.find(x => x.id === ed);
     editId = p.id; editImage = p.image; $("pname").value = p.name; $("pprice").value = p.price === null ? "" : p.price;
-    $("pdesc").value = p.description; $("pfile").value = "";
+    $("pdesc").value = p.description; $("pfile").value = ""; $("psold").checked = p.soldout;
     $("formTitle").textContent = "עריכת מוצר"; $("cancel").classList.remove("hidden");
     if (p.image) { $("preview").src = p.image; $("preview").classList.remove("hidden"); } else $("preview").classList.add("hidden");
     $("formTitle").scrollIntoView();
+  }
+  if (sd) {
+    const p = products.find(x => x.id === sd);
+    try {
+      const r = await api({ action: "save", product: { id: p.id, name: p.name, price: p.price === null ? "" : p.price, description: p.description, image: p.image, soldout: !p.soldout } });
+      if (r.error) throw r; products = r.products; render();
+    } catch (err) { say("status", errText(err || {}), true); }
   }
   if (dl && confirm("למחוק את המוצר? הפעולה סופית.")) {
     try { const r = await api({ action: "delete", id: dl }); if (r.error) throw r; products = r.products; render(); }
@@ -186,7 +208,7 @@ $("list").addEventListener("click", async e => {
   }
 });
 function reset(){
-  editId = ""; editImage = ""; ["pname","pprice","pdesc","pfile"].forEach(i => $(i).value = "");
+  editId = ""; editImage = ""; ["pname","pprice","pdesc","pfile"].forEach(i => $(i).value = ""); $("psold").checked = false;
   $("preview").classList.add("hidden"); $("formTitle").textContent = "הוספת מוצר"; $("cancel").classList.add("hidden");
 }
 $("cancel").onclick = () => { reset(); say("status", ""); };
@@ -200,7 +222,7 @@ $("save").onclick = async () => {
   try {
     let image = editImage; const f = $("pfile").files[0];
     if (f) { say("status", "מעלה תמונה..."); const u = await api({ action: "upload", data: await shrink(f, 800, "image/jpeg") }); if (u.error) throw u; image = u.url; }
-    const r = await api({ action: "save", product: { id: editId, name, price, description: $("pdesc").value.trim(), image } });
+    const r = await api({ action: "save", product: { id: editId, name, price, description: $("pdesc").value.trim(), image, soldout: $("psold").checked } });
     if (r.error) throw r;
     products = r.products; render(); reset(); say("status", "נשמר. המוצר מופיע באתר.");
   } catch (e) { say("status", errText(e || {}), true); }

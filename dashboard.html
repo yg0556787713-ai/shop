@@ -83,9 +83,10 @@ a{color:var(--gold)}
 </div>
 </div>
 
+<script src="config.js"></script>
 <script>
-/* הדביקו כאן את כתובת ה-Web App (מסתיימת ב-/exec) */
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx80QxzPJuggeQjy3HV7LIKCKq_CIZ4pECcqcL8Kk04/dev";
+/* הכתובת נמצאת בקובץ config.js, מעדכנים אותה שם בלבד */
+const SCRIPT_URL = window.SHOP_SCRIPT_URL || "";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -105,12 +106,18 @@ function errText(r){
 $("enter").onclick = async () => {
   if (!SCRIPT_URL) { $("loginErr").textContent = "עדיין לא הוגדר SCRIPT_URL בקובץ."; return; }
   password = $("pw").value; $("loginErr").textContent = "בודק...";
+  let r;
+  try { r = await api({ action: "dashboard" }); }
+  catch (e) {
+    $("loginErr").textContent = "התשובה מהסקריפט לא תקינה. בדקו שכתובת ה-Web App בקובץ זהה לזו שב-admin.html (הכתובת החדשה, שמסתיימת ב-/exec). אם היא זהה, ייתכן שגיאה בסקריפט עצמו.";
+    return;
+  }
+  if (r.error) { $("loginErr").textContent = errText(r); return; }
   try {
-    const r = await api({ action: "dashboard" });
-    if (r.error) { $("loginErr").textContent = errText(r); return; }
-    D = r; if (D.settings && D.settings.businessName) $("title").textContent = "לוח בקרה · " + D.settings.businessName;
+    D = { orders: r.orders || [], products: r.products || [], customers: r.customers || [], settings: r.settings || {} };
+    if (D.settings.businessName) $("title").textContent = "לוח בקרה · " + D.settings.businessName;
     $("login").classList.add("hidden"); $("app").classList.remove("hidden"); render();
-  } catch (e) { $("loginErr").textContent = "לא הצלחתי להתחבר. בדקו את כתובת ה-Web App."; }
+  } catch (e) { $("loginErr").textContent = "הנתונים התקבלו אבל התצוגה נכשלה: " + e.message; }
 };
 $("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("enter").click(); });
 
